@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Merchant Integration Test</title>
+    
+    <script src="./dist/checkout.js"></script>
+</head>
+<body style="font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background-color: #f4f7f6; margin: 0;">
+
+    <div style="text-align: center; background: white; padding: 40px; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
+        <h1 style="color: #1f2937; margin-bottom: 8px;">Merchant Store</h1>
+        <p style="color: #6b7280; margin-bottom: 24px;">Click the button below to test your SDK modal.</p>
+        
+        <button id="pay-button" style="padding: 15px 40px; font-size: 18px; font-weight: 600; cursor: pointer; background: #4f46e5; color: white; border: none; border-radius: 8px; transition: background 0.2s;">
+            Pay Now
+        </button>
+    </div>
+
+    <script>
+        // 3. Initialize the SDK
+        // NOTE: If you used 'export: default' in webpack, this will work as a constructor.
+        try {
+            const pg = new PaymentGateway({
+                key: 'key_test_123', // Your merchant API key
+                orderId: 'order_36c5956487542945', // Ensure this ID exists in your backend DB
+                onSuccess: (data) => {
+                    console.log('Payment Successful:', data);
+                    alert('Success! Payment ID: ' + (data.paymentId || data.id));
+                },
+                onFailure: (data) => {
+                    console.error('Payment Failed:', data);
+                    alert('Payment Failed! Check console for details.');
+                },
+                onClose: () => {
+                    console.log('User closed the modal manually.');
+                }
+            });
+
+            // 4. Bind the open method to the button
+            document.getElementById('pay-button').onclick = () => {
+                console.log("Opening Payment Gateway...");
+                pg.open();
+            };
+
+        } catch (error) {
+            console.error("SDK Initialization Error:", error.message);
+            alert("Failed to initialize SDK. Check if checkout.js is loaded correctly.");
+        }
+    </script>
+</body>
+</html>

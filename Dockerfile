@@ -4,12 +4,20 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install
 COPY . .
+# Ensure build generates the 'dist' folder
 RUN npm run build
 
-# Stage 2: Serve
+# Stage 2: Serve with Nginx
 FROM nginx:stable-alpine
+
+# Copy the build output to Nginx's serving directory
 COPY --from=build /app/dist /usr/share/nginx/html
-# Custom Nginx config to handle React routing
+
+# Copy our custom Nginx config that handles Port 3000 and 3001
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
+
+# Expose both ports required by your App.tsx logic
+EXPOSE 3000
+EXPOSE 3001
+
 CMD ["nginx", "-g", "daemon off;"]

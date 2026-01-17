@@ -4,6 +4,11 @@ import DashboardPage from './pages/DashboardPage';
 import TransactionsPage from './pages/TransactionsPage';
 import LoginPage from './pages/LoginPage';
 import CheckoutPage from './pages/CheckoutPage';
+import WebhooksPage from './pages/WebhooksPage';
+import DocsPage from './pages/DocsPage';
+
+
+
 
 function App() {
   // Detect the current port from the browser URL
@@ -45,6 +50,8 @@ function App() {
                 <Route index element={<DashboardPage />} />
                 {/* Transaction History */}
                 <Route path="transactions" element={<TransactionsPage />} />
+                <Route path="webhooks" element={<WebhooksPage />} />
+                <Route path="docs" element={<DocsPage />} />
                 
                 {/* Internal Redirect: If path in dashboard is wrong, go home */}
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />

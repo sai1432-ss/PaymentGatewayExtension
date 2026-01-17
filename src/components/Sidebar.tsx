@@ -8,6 +8,10 @@ const Sidebar: React.FC = () => {
   const navItems = [
     { name: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard size={20} /> },
     { name: 'Transactions', path: '/dashboard/transactions', icon: <Receipt size={20} /> },
+    { name: 'WebhooksPage', path: '/dashboard/webhooks', icon: <Receipt size={20} /> },
+    { name: 'DocsPage', path: '/dashboard/docs', icon: <Receipt size={20} /> },
+
+
   ];
 
   return (

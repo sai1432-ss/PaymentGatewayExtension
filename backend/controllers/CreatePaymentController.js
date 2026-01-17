@@ -1,7 +1,8 @@
 import * as db from '../db.js';
 import crypto from 'crypto';
+import { paymentQueue } from '../queue.js';
 
-// --- Validation Helpers (Keep as is) ---
+// --- Validation Helpers (Unchanged) ---
 const validateVPA = (vpa) => /^[a-zA-Z0-9.\-_]+@[a-zA-Z0-9]+$/.test(vpa);
 
 const validateLuhn = (number) => {
@@ -34,78 +35,102 @@ const detectNetwork = (number) => {
 export const createPayment = async (req, res) => {
     const { order_id, method, vpa, card } = req.body;
     const merchant_id = req.merchant.id;
+    // 1. Get Idempotency Key from headers
+    const idempotencyKey = req.headers['idempotency-key'];
 
     try {
-        // 1. Verify order exists and belongs to merchant
-        const orderRes = await db.query('SELECT * FROM orders WHERE id = $1 AND merchant_id = $2', [order_id, merchant_id]);
+        // 2. CHECK FOR EXISTING IDEMPOTENCY RECORD
+        if (idempotencyKey) {
+            const existingRes = await db.query(
+                'SELECT * FROM idempotency_keys WHERE key = $1 AND merchant_id = $2',
+                [idempotencyKey, merchant_id]
+            );
+            
+            if (existingRes.rows.length > 0) {
+                const record = existingRes.rows[0];
+                
+                // Check if the record has expired (24 hours)
+                const expiresAt = new Date(record.expires_at);
+                if (new Date() > expiresAt) {
+                    await db.query('DELETE FROM idempotency_keys WHERE id = $1', [record.id]);
+                } else {
+                    // Return the cached response immediately
+                    return res.status(record.status_code).json(record.response_body);
+                }
+            }
+        }
+
+        // 3. Verify order exists and belongs to merchant
+        const orderRes = await db.query(
+            'SELECT * FROM orders WHERE id = $1 AND merchant_id = $2', 
+            [order_id, merchant_id]
+        );
+        
         if (orderRes.rows.length === 0) {
-            return res.status(404).json({ error: { code: "NOT_FOUND_ERROR", description: "Order not found" } });
+            return res.status(404).json({ 
+                error: { code: "NOT_FOUND_ERROR", description: "Order not found" } 
+            });
         }
         const order = orderRes.rows[0];
 
-        // 2. Method-specific validation
+        // 4. Method-specific validation
         if (method === 'upi') {
             if (!vpa || !validateVPA(vpa)) {
-                return res.status(400).json({ error: { code: "INVALID_VPA", description: "VPA format invalid" } });
+                return res.status(400).json({ 
+                    error: { code: "INVALID_VPA", description: "VPA format invalid" } 
+                });
             }
         } else if (method === 'card') {
             if (!card || !validateLuhn(card.number)) {
-                return res.status(400).json({ error: { code: "INVALID_CARD", description: "Card validation failed" } });
+                return res.status(400).json({ 
+                    error: { code: "INVALID_CARD", description: "Card validation failed" } 
+                });
             }
             const now = new Date();
             const expiry = new Date(card.expiry_year, card.expiry_month - 1);
             if (expiry < new Date(now.getFullYear(), now.getMonth())) {
-                return res.status(400).json({ error: { code: "EXPIRED_CARD", description: "Card has expired" } });
+                return res.status(400).json({ 
+                    error: { code: "EXPIRED_CARD", description: "Card has expired" } 
+                });
             }
         }
 
-        // 3. Initialize Payment Record
+        // 5. Initialize Payment Record with 'pending' status
         const paymentId = `pay_${crypto.randomBytes(8).toString('hex')}`;
         const network = method === 'card' ? detectNetwork(card.number) : null;
         const last4 = method === 'card' ? card.number.replace(/[\s-]/g, '').slice(-4) : null;
 
         const insertQuery = `
-            INSERT INTO payments (id, order_id, merchant_id, amount, currency, method, status, vpa, card_network, card_last4)
-            VALUES ($1, $2, $3, $4, $5, $6, 'processing', $7, $8, $9)
+            INSERT INTO payments (id, order_id, merchant_id, amount, currency, method, status, vpa, card_network, card_last4, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, NOW())
             RETURNING *
         `;
-        const payRes = await db.query(insertQuery, [paymentId, order.id, merchant_id, order.amount, order.currency, method, vpa || null, network, last4]);
         
-        // Return 201 response immediately
-        res.status(201).json(payRes.rows[0]);
+        const payRes = await db.query(insertQuery, [
+            paymentId, order.id, merchant_id, order.amount, order.currency, method, vpa || null, network, last4
+        ]);
+        
+        const responseData = payRes.rows[0];
 
-        // 4. UPDATED: Async Processing using .env parameters
-        let delay;
-        let finalStatus;
-
-        if (process.env.TEST_MODE === 'true') {
-            // Use specific test overrides
-            delay = parseInt(process.env.TEST_PROCESSING_DELAY) || 1000;
-            finalStatus = process.env.TEST_PAYMENT_SUCCESS === 'true' ? 'success' : 'failed';
-        } else {
-            // Calculate dynamic delay between MIN and MAX
-            const minDelay = parseInt(process.env.PROCESSING_DELAY_MIN) || 5000;
-            const maxDelay = parseInt(process.env.PROCESSING_DELAY_MAX) || 10000;
-            delay = Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay;
-
-            // Determine status based on method-specific success rates
-            const successRate = method === 'upi' 
-                ? parseFloat(process.env.UPI_SUCCESS_RATE || 0.90) 
-                : parseFloat(process.env.CARD_SUCCESS_RATE || 0.95);
-            
-            finalStatus = Math.random() < successRate ? 'success' : 'failed';
+        // 6. SAVE IDEMPOTENCY KEY WITH EXPIRATION
+        if (idempotencyKey) {
+            const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // Set to 24 hours later
+            await db.query(
+                'INSERT INTO idempotency_keys (key, merchant_id, response_body, status_code, expires_at) VALUES ($1, $2, $3, $4, $5)',
+                [idempotencyKey, merchant_id, responseData, 201, expiresAt]
+            );
         }
-        
-        setTimeout(async () => {
-            await db.query('UPDATE payments SET status = $1, updated_at = NOW() WHERE id = $2', [finalStatus, paymentId]);
-            
-            if (finalStatus === 'success') {
-                await db.query('UPDATE orders SET status = $1 WHERE id = $2', ['paid', order_id]);
-            }
-        }, delay);
+
+        // 7. Enqueue the background processing job
+        await paymentQueue.add('process-payment', { paymentId: paymentId });
+
+        // 8. Return response immediately with 'pending' status
+        res.status(201).json(responseData);
 
     } catch (error) {
         console.error("Payment Processing Error:", error);
-        res.status(500).json({ error: { code: "SERVER_ERROR", description: "Internal server error" } });
+        res.status(500).json({ 
+            error: { code: "SERVER_ERROR", description: "Internal server error" } 
+        });
     }
 };
