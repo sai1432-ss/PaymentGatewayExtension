@@ -24,7 +24,7 @@
         try {
             const pg = new PaymentGateway({
                 key: 'key_test_123', // Your merchant API key
-                orderId: 'order_36c5956487542945', // Ensure this ID exists in your backend DB
+                orderId: 'order_015e7a92b6421ad0', // Ensure this ID exists in your backend DB
                 onSuccess: (data) => {
                     console.log('Payment Successful:', data);
                     alert('Success! Payment ID: ' + (data.paymentId || data.id));

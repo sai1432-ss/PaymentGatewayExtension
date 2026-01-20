@@ -56,7 +56,7 @@ services:
 
   dashboard:
     build:
-      context: .
+      context: . 
       dockerfile: Dockerfile
     container_name: gateway_dashboard
     ports:

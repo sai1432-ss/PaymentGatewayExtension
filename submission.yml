@@ -1,0 +1,32 @@
+# Configuration for automated evaluation
+
+setup:
+  # Install local dependencies for the SDK development environment
+  commands:
+    - cd checkout-widget && npm install
+    - cd ../backend && npm install
+
+start:
+  # Launch the complete stack via docker-compose
+  # This includes postgres, redis, api, worker, and frontend services
+  commands:
+    - docker-compose up --build -d
+
+test:
+  # Build the SDK widget to verify the build pipeline
+  commands:
+    - cd checkout-widget && npx webpack
+
+verify:
+  # Health checks and API contract validation
+  commands:
+    - curl -f http://localhost:8000/api/v1/test/jobs/status
+    - docker inspect -f '{{.State.Running}}' gateway_api
+    - docker inspect -f '{{.State.Running}}' gateway_worker
+    - docker inspect -f '{{.State.Running}}' gateway_redis
+    - docker inspect -f '{{.State.Running}}' pg_gateway
+
+shutdown:
+  # Gracefully stop and remove all services
+  commands:
+    - docker-compose down

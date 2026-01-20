@@ -1,97 +1,103 @@
-# Multi-Channel Payment Gateway System
-
-A robust, containerized **Payment Gateway simulation** built using a **Node.js microservice architecture**.  
-The system separates **Merchant operations** and **Customer checkout flows**, closely mirroring real-world payment gateway behavior.
-
----
-
-## 🚀 Quick Start (Docker)
-
-### Start the System
-docker-compose up --build
-Verify Installation
-API Health: http://localhost:8000/health
-
-Merchant Dashboard: http://localhost:3000
-
-Customer Checkout: http://localhost:3001
-
-🛠️ Tech Stack
-Backend
-Node.js with Express.js
-
-PostgreSQL 15
 
 
-Frontend
-React.js with TypeScript
+This is a high-performance, asynchronous Payment Gateway System built to handle secure transactions and automated webhook deliveries. The system utilizes a Dockerized architecture featuring a Node.js backend, Redis-backed job queues for asynchronous processing, and a PostgreSQL database for reliable data persistence. It includes an embeddable JavaScript SDK for seamless merchant integration.
 
-Single codebase with dual-port deployment
+Docker Desktop installed and running.
 
-Infrastructure
-Docker
+Node.js (v18+) for local SDK development.
 
-Docker Compose
+🚀 Getting Started
 
-🏗️ Implementation Details
-1. Database Schema & Seeding
-On first launch, the system automatically:
+1. Start the Infrastructure
 
-Creates database tables
+From the root directory, run the following command to build and start the database, cache, API, and workers:
 
-Seeds a test merchant for evaluation
+Bash
 
-Tables
+docker-compose up --build -d
 
-Merchants – Stores API keys and secrets
+2. Initialize the SDK
 
-Orders – Tracks transaction intent (created, captured, failed)
+To build the checkout widget, navigate to the widget directory and run the bundler:
 
-Payments – Stores UPI/Card payment attempts
+Bash
 
-2. Multi-Port Frontend Isolation
+cd checkout-widget
 
-A single React codebase is deployed across two isolated ports:
+npx webpack
 
+Next Step: Open the merchant-test.html file in your browser, click "Pay Now", and complete the payment simulation.
 
-Rules:
+🔒 Authentication Headers
 
-Merchant UI redirects if /checkout is accessed
-
-Checkout UI blocks merchant-only routes
-
-3. Payment Simulation Logic
-Payments are simulated to mimic real payment gateway behavior.
-
-Configuration
-
-UPI success rate: 90%
-
-Card success rate: 95%
-
-Processing delay: 5–10 seconds
-
-📡 API Endpoints (v1)
-All protected routes require:
-
-Endpoint	Method	Description
-
-/health	GET	System health check
-
-/api/v1/orders	POST	Create a payment order
-
-/api/v1/orders/:id	GET	Retrieve order details
-
-/api/v1/payments	POST	Initiate UPI/Card payment
-
-/api/v1/payments/:id	GET	Check payment status
-
-/api/v1/test/merchant	GET	Seed verification
-
-🧪 Test Credentials
-
-API Headers
+All API requests must include the following headers for authentication:
 
 X-Api-Key: key_test_abc123
 
 X-Api-Secret: secret_test_xyz789
+
+Content-Type: application/json
+
+📑 API Reference
+
+1. Orders
+
+Create an Order
+
+POST http://localhost:8000/api/v1/orders
+
+Body:
+
+JSON
+
+{ 
+    "amount": 50000, 
+    "currency": "INR", 
+    "receipt": "receipt_123", 
+    "notes": { "customer_name": "ABCD" }    
+}
+2. Payments
+
+Create a Payment
+
+POST http://localhost:8000/api/v1/payments
+
+Body:
+
+JSON
+
+{
+  "order_id": "order_015e7a92b6421ad0",
+  "method": "upi",  
+  "vpa": "user@paytm"
+}
+Capture a Payment
+
+POST http://localhost:8000/api/v1/payments/{payment_id}/capture
+
+Refund a Payment
+
+POST http://localhost:8000/api/v1/payments/{payment_id}/refunds
+
+3. Webhooks & Background Jobs
+
+List Webhook Logs
+
+GET http://localhost:8000/api/v1/webhooks?limit=5&offset=0
+
+Retry a Webhook
+
+POST http://localhost:8000/api/v1/webhooks/{webhooks_id}/retry
+
+Check Job Status
+
+GET http://localhost:8000/api/v1/test/jobs/status
+
+
+🔄 Webhook Integration
+
+To test real-time notifications, configure your merchant URL to point to a service like Webhook.site.
+
+Test Webhook URL: https://webhook.site/94de075a-c926-4b57-a7a8-9ab5b201fd14
+
+The system will send an HMAC-SHA256 signature in the X-Webhook-Signature header to verify the authenticity of the payload.
